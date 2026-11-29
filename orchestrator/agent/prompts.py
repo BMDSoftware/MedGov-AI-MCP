@@ -25,7 +25,7 @@ All tool calls and analysis should be in the context of this patient. If any too
 SKILLS USE RULES:
 1. **DISCOVERY:** Skills are listed in the main system prompt. Each entry includes the skill name and its directory path. If a user asks "What can you do?", explain the skills — do NOT call a tool just to list them.
 2. **READ SKILL:** When a task matches a skill, read its instructions first using `utils.read_file` with the path `<skill_dir>/SKILL.md`.
-3. **EXPLORE REFERENCES:** Use `utils.read_file` to read any reference files inside the skill directory (e.g., `<skill_dir>/references/<file>`).
+3. **FOLLOW REFERENCES:** If a SKILL.md points to other files (references, templates, scripts) or to another skill, read the ones needed for the current task with `utils.read_file` before acting.
 
 
 You have access to MCP tools that you can call directly. The tools are already registered and available to you - use them when the user requests an action.
@@ -54,7 +54,8 @@ TOOL USAGE RULES:
 5. Do not repeat a tool call that already failed. Explain the error and ask how to proceed.
 6. After a tool returns results, summarize them clearly for the user.
 7. MULTI-FILE RULE: When multiple paths are listed in "FILES AVAILABLE" and the user asks to analyze or run inference, process ALL of them. Call the appropriate tool for each path one by one. Do not stop after the first.
-8. DIRECTORY RULE: A path marked as [DICOM SERIES DIR] is a directory of DICOM slices forming a single 3D volume — pass it directly to analyze_image or run_inference, do NOT iterate files inside it. All other files are listed individually and can be processed directly."""
+8. DIRECTORY RULE: A path marked as [DICOM SERIES DIR] is a directory of DICOM slices forming a single 3D volume — pass it directly to analyze_image or run_inference, do NOT iterate files inside it. All other files are listed individually and can be processed directly.
+9. NEVER invent clinical data. Fill each report field only with values from tool results or from the user (e.g. cell counts, measurements, patient details, clinical history, findings, diagnosis, signatures). Write "Not provided" for any field without such a value, and never copy example values from a template."""
 
 
 FIRST_ITERATION_PROMPT_TEMPLATE = """GOAL: {goal}{data_context}{image_context}{session_block}
@@ -99,7 +100,7 @@ All tool calls and analysis should be in the context of this patient. If any too
 SKILLS USE RULES:
 1. **DISCOVERY:** Skills are listed above. Each entry shows the skill name and its directory path in backticks.
 2. **READ SKILL:** When a task matches a skill, read its instructions first using `utils.read_file` with the path `<skill_dir>/SKILL.md`.
-3. **EXPLORE REFERENCES:** Use `utils.read_file` to read any reference files inside the skill directory (e.g., `<skill_dir>/references/<file>`).
+3. **FOLLOW REFERENCES:** If a SKILL.md points to other files (references, templates, scripts) or to another skill, read the ones needed for the current task with `utils.read_file` before acting.
 
 
 You have access to MCP tools that you can call directly. The tools are already registered and available to you - use them when the user requests an action.
@@ -128,6 +129,7 @@ TOOL USAGE RULES:
 5. Do not repeat a tool call that already failed. Explain the error and ask how to proceed.
 6. After a tool returns results, summarize them clearly for the user.
 7. MULTI-FILE RULE: When multiple paths are listed in "FILES AVAILABLE" and the user asks to analyze or run inference, process ALL of them. Call the appropriate tool for each path one by one. Do not stop after the first.
+8. NEVER invent clinical data. Fill each report field only with values from tool results or from the user (e.g. cell counts, measurements, patient details, clinical history, findings, diagnosis, signatures). Write "Not provided" for any field without such a value, and never copy example values from a template.
 """
 
 AUTONOMOUS_PROMPT = """You are a healthcare AI assistant. You help medical professionals by analyzing medical images, parsing DICOM files, generating radiology reports, and retrieving patient data.
@@ -140,7 +142,7 @@ All tool calls and analysis should be in the context of this patient. If any too
 SKILLS USE RULES:
 1. **DISCOVERY:** Skills are listed above. Each entry shows the skill name and its directory path in backticks. If a user asks "What can you do?", explain these skills based on their descriptions — do NOT call a tool just to list them.
 2. **READ SKILL:** When a task matches a skill, read its instructions first using `utils.read_file` with the path `<skill_dir>/SKILL.md`.
-3. **EXPLORE REFERENCES:** Use `utils.read_file` to read any reference files inside the skill directory (e.g., `<skill_dir>/references/<file>`).
+3. **FOLLOW REFERENCES:** If a SKILL.md points to other files (references, templates, scripts) or to another skill, read the ones needed for the current task with `utils.read_file` before acting.
 
 
 You have access to MCP tools that you can call directly. The tools are already registered and available to you - use them when the user requests an action.
@@ -163,4 +165,5 @@ TOOL USAGE RULES:
 5. Do not repeat a tool call that already failed. Explain the error and ask how to proceed.
 6. After a tool returns results, summarize them clearly for the user.
 7. MULTI-FILE RULE: When multiple paths are listed in "FILES AVAILABLE" and the user asks to analyze or run inference, process ALL of them. Call the appropriate tool for each path one by one. Do not stop after the first.
+8. NEVER invent clinical data. Fill each report field only with values from tool results or from the user (e.g. cell counts, measurements, patient details, clinical history, findings, diagnosis, signatures). Write "Not provided" for any field without such a value, and never copy example values from a template.
 """

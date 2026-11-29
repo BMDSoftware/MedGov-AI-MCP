@@ -289,7 +289,7 @@ async def generate_radiology_report(
     inference_results: Annotated[List[Dict], Field(description="Raw inference results list, each with 'description', 'model', 'structures' keys (structures have 'name', 'volume_cm3', 'voxel_count').")],
     patient_context: Annotated[Optional[Dict], Field(description="Optional patient demographics / clinical context dict")] = None,
 ) -> Dict[str, Any]:
-    """Fill a RadReport template using MCP sampling. Sends the full HTML template to the LLM for context-aware field mapping. All reports are grounded in the provided inference_results."""
+    """Radiology only. Fill a RadReport template using MCP sampling. Sends the full HTML template to the LLM for context-aware field mapping. All reports are grounded in the provided inference_results."""
     if not inference_results:
         return {"error": "inference_results must not be empty.", "error_type": "missing_input"}
 

@@ -40,9 +40,8 @@ The agent acts as the vision model — there is no AI detection tool. Visual ins
    - Report the cell count to the clinician as part of the findings
 
 7. **Generate a pathology report**
-   - Radlex (RadReport-Pro) is for radiology only — it is not appropriate here
-   - Instead, load the pathology report structure from the clinical-reports skill: `skills.read_skill_file("clinical-reports")`
-   - Save with `utils.write_file(path=..., content=...)`
+   - Read the clinical-reports skill and use its pathology report template
+   - Write the report in Markdown and save it as a `.md` file with `utils.write_file(path=..., content=...)`
 
 ## Key Notes
 

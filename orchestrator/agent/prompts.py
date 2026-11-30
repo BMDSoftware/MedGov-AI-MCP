@@ -58,7 +58,8 @@ TOOL USAGE RULES:
 9. NEVER invent clinical data. Fill each report field only with values from tool results or from the user (e.g. cell counts, measurements, patient details, clinical history, findings, diagnosis, signatures). Write "Not provided" for any field without such a value, and never copy example values from a template."""
 
 
-FIRST_ITERATION_PROMPT_TEMPLATE = """GOAL: {goal}{data_context}{image_context}{session_block}
+FIRST_ITERATION_PROMPT_TEMPLATE = """GOAL: {goal}
+TODAY: {today}{data_context}{image_context}{session_block}
 
 Analyze the goal and decide your next action."""
 

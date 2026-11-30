@@ -40,7 +40,8 @@ The agent acts as the vision model — there is no AI detection tool. Visual ins
    - Report the cell count to the clinician as part of the findings
 
 7. **Generate a pathology report**
-   - Read the clinical-reports skill and use its pathology report template
+   - Read the pathology report template `clinical-reports/assets/pathology_report_template.md` (inside the skills directory) and use its structure
+   - Do not fill any signature field (pathologist, certification, license, electronic signature date, examined by). Replace the whole Signature section with: "Not signed: AI-generated preliminary report, not reviewed by a pathologist"
    - Write the report in Markdown and save it as a `.md` file with `utils.write_file(path=..., content=...)`
 
 ## Key Notes

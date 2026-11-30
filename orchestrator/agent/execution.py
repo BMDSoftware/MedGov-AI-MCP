@@ -3,6 +3,7 @@ import os
 import json
 from typing import Dict, List, Optional, Any
 from pathlib import Path
+from datetime import date
 
 import database as db
 
@@ -304,6 +305,7 @@ class ExecutionMixin:
         if not execution_history:
             prompt = FIRST_ITERATION_PROMPT_TEMPLATE.format(
                 goal=goal,
+                today=date.today().isoformat(),
                 data_context=data_context,
                 image_context=image_context,
                 session_block=session_block,

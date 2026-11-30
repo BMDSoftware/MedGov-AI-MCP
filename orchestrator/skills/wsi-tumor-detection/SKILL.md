@@ -41,10 +41,11 @@ The agent acts as the vision model — there is no AI detection tool. Visual ins
 
 7. **Generate a pathology report**
    - Read the pathology report template `clinical-reports/assets/pathology_report_template.md` (inside the skills directory) and use its structure
+   - Fill the report with the results obtained in the previous steps
    - Do not fill any signature field (pathologist, certification, license, electronic signature date, examined by). Replace the whole Signature section with: "Not signed: AI-generated preliminary report, not reviewed by a pathologist"
    - Write the report in Markdown and save it as a `.md` file with `utils.write_file(path=..., content=...)`
 
 ## Key Notes
 
 - The slide UID (DICOM SOPInstanceUID) must come from the user. Ask for it if not provided.
-- Describe findings in clinical language only — no file paths, coordinates, or tool names in user-facing output.
+- In chat messages, describe findings in clinical language only, with no file paths or tool names.

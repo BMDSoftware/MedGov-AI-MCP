@@ -89,3 +89,15 @@ orchestrator/sample_data/exams/
 tests/
 
 .claude/
+
+# Evaluation datasets (large, downloaded locally)
+datasets/
+
+# TCIA Data Retriever (downloaded locally)
+tcia-data-retriever/
+
+# Local evaluation scripts and results (reported in the paper)
+evaluation/
+
+# Local revision notes
+notes/

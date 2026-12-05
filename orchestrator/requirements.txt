@@ -20,7 +20,7 @@ google-genai
 pyyaml>=6.0
 
 # MCP core
-mcp
+mcp>=1.26.0,<2
 
 # Filesystem watching (watched directories feature)
 watchdog>=4.0.0

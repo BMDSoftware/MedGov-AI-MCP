@@ -1,6 +1,6 @@
 # MCP Server for RadLex/RadReport
 # Install with: pip install -r requirements.txt
 
-mcp>=1.0.0
+mcp>=1.26.0,<2
 
 beautifulsoup4

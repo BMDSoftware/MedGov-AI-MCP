@@ -85,7 +85,8 @@ function Results({ refreshSignal, currentSessionId }) {
     if (!task.created_at || !task.completed_at) return null;
     const ms = new Date(task.completed_at) - new Date(task.created_at);
     if (ms < 60000) return `${Math.round(ms / 1000)}s`;
-    return `${Math.round(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
+    const s = Math.round(ms / 1000);
+    return `${Math.floor(s / 60)}m ${s % 60}s`;
   };
 
   return (
@@ -287,6 +288,12 @@ function TaskResult({ task }) {
           <span>Model: <strong>{result.model_used || '—'}</strong></span>
           <span>Device: <strong>{result.device_used || '—'}</strong></span>
           <span>Input: <strong>{result.input_image?.split('/').pop() || '—'}</strong></span>
+          {result.resolution && (
+            <span>Resolution: <strong>{result.resolution}{result.voxel_spacing_mm ? ` (${result.voxel_spacing_mm.join('×')} mm)` : ''}</strong></span>
+          )}
+          {result.results?.mask_path && (
+            <span>Mask: <strong>{result.results.mask_path.split('/').pop()}</strong></span>
+          )}
         </div>
         {structures.length > 0 ? (
           <table className="result-structures-table">

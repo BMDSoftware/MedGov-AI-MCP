@@ -15,7 +15,8 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from monai.transforms import (
     LoadImage, EnsureChannelFirst, ScaleIntensity, ScaleIntensityRange, Compose,
-    Spacing, Orientation, Resize, EnsureType
+    Spacing, Orientation, Resize, EnsureType, NormalizeIntensity, ThresholdIntensity,
+    CenterScaleCrop, KeepLargestConnectedComponent, Lambda
 )
 from monai.data import PILReader
 from monai.bundle import download, ConfigParser
@@ -70,6 +71,9 @@ MODEL_REGISTRY = {
         "num_classes": 2,
         "sw_batch_size": 1,
         "overlap": 0.5,
+        # preprocessing from the bundle's configs/inference.json
+        "pixdim": (1.5, 1.5, 2.0),
+        "intensity": {"type": "range", "a_min": -57, "a_max": 164},
     },
     # swin_unetr_btcv_segmentation is disabled — the bundle uses an 'img_size'
     # constructor argument that SwinUNETR no longer accepts in current MONAI,
@@ -103,7 +107,10 @@ MODEL_REGISTRY = {
         "input_size": [96, 96, 96],
         "num_classes": 3,
         "sw_batch_size": 2,
-        "overlap": 0.5,
+        "overlap": 0.625,  # bundle's inferer value
+        # preprocessing from the bundle's configs/inference.yaml
+        "pixdim": (1.0, 1.0, 1.0),
+        "intensity": {"type": "range", "a_min": -87, "a_max": 199},
     },
     "lung_nodule_ct_detection": {
         "category": "detection",
@@ -121,13 +128,19 @@ MODEL_REGISTRY = {
         "category": "segmentation",
         "modality": "MRI",
         "body_part": "head",
-        "description": "Brain tumor segmentation on MRI - requires 4-channel input (T1/T1ce/T2/FLAIR)",
+        "description": "Brain tumor segmentation on MRI - requires one 4-channel volume in the order T1c, T1, T2, FLAIR (1 mm)",
         "bundle_name": "brats_mri_segmentation",
         "labels": {1: "necrotic_core", 2: "edema", 3: "enhancing_tumor"},
-        "input_size": [128, 128, 128],
+        # settings from the bundle's configs/inference.json (v0.5.4)
+        "input_size": [240, 240, 160],
         "num_classes": 4,
         "sw_batch_size": 1,
         "overlap": 0.5,
+        "pixdim": (1.0, 1.0, 1.0),  # bundle expects 1 mm input and doesn't resample
+        "intensity": {"type": "normalize_channelwise"},
+        # bundle output = 3 sigmoid channels (tumour core, whole tumour, enhancing tumour), combined
+        # into one label map the way the bundle's postprocessing does
+        "output_activation": "brats_regions",
     },
     "wholeBody_ct_segmentation": {
         "category": "segmentation",
@@ -183,6 +196,13 @@ MODEL_REGISTRY = {
         "num_classes": 105,
         "sw_batch_size": 1,
         "overlap": 0.25,
+        "sw_mode": "gaussian",  # bundle's inferer blends windows this way
+        "sw_padding_mode": "replicate",
+        # preprocessing from the bundle's configs/inference.json
+        "pixdim": (1.5, 1.5, 1.5),
+        "intensity": {"type": "normalize"},
+        # low-res model shipped with the bundle, used only if the high-res run won't fit in memory
+        "lowres": {"pixdim": (3.0, 3.0, 3.0), "weights": "model_lowres.pt"},
     },
     "renalStructures_UNEST_segmentation": {
         "category": "segmentation",
@@ -196,6 +216,24 @@ MODEL_REGISTRY = {
         "num_classes": 7,
         "sw_batch_size": 2,
         "overlap": 0.5,
+    },
+    "prostate_mri_anatomy": {
+        "category": "segmentation",
+        "modality": "MRI",
+        "body_part": "pelvis",
+        "description": "Prostate zonal segmentation (central gland, peripheral zone) on T2-weighted MRI",
+        "bundle_name": "prostate_mri_anatomy",
+        "labels": {1: "central_gland", 2: "peripheral_zone"},
+        "input_size": [96, 96, 96],
+        "num_classes": 3,
+        "sw_batch_size": 4,
+        "overlap": 0.5,
+        # preprocessing from the bundle's configs/inference.json + docs (prostate158 center crop)
+        "pixdim": (0.5, 0.5, 0.5),
+        "intensity": {"type": "scale_normalize"},
+        "use_channel": 0,          # multi-channel input (e.g. T2 + ADC): T2 is channel 0
+        "center_crop_xy": 0.2,     # bundle's scripts/center_crop.py: 20% margin cut on each axial side
+        "keep_largest": [1, 2],    # bundle postprocessing: KeepLargestConnectedComponent
     },
 }
 
@@ -267,16 +305,19 @@ def get_recommended_models(modality: str, body_part: Optional[str] = None) -> Li
     return recommended
 
 
-def load_model_from_bundle(bundle_path: Path, model_name: str, device: torch.device) -> torch.nn.Module:
-    """Load a model from a MONAI bundle."""
+def load_model_from_bundle(bundle_path: Path, model_name: str, device: torch.device,
+                           weights_file: Optional[str] = None) -> torch.nn.Module:
+    """Load a model from a MONAI bundle. weights_file picks a specific file in models/ (e.g. model_lowres.pt)."""
     global _model_cache
 
-    cache_key = f"{model_name}_{device}"
+    cache_key = f"{model_name}_{device}_{weights_file or 'default'}"
     if cache_key in _model_cache:
         return _model_cache[cache_key]
 
     # Try to find the model weights
-    model_path = bundle_path / "models" / "model.pt"
+    model_path = bundle_path / "models" / (weights_file or "model.pt")
+    if weights_file and not model_path.exists():
+        raise FileNotFoundError(f"{weights_file} not found in {bundle_path / 'models'}")
     if not model_path.exists():
         model_path = bundle_path / "models" / "model.ts"
     if not model_path.exists():
@@ -431,8 +472,107 @@ def load_image_dir_as_volume(dir_path: str, max_slices: int = 512) -> torch.Tens
     return torch.from_numpy(volume)
 
 
-def preprocess_image(image_path: str, model_name: str = None) -> torch.Tensor:
+DEFAULT_PIXDIM = (1.5, 1.5, 2.0)
+DEFAULT_INTENSITY = {"type": "range", "a_min": -57, "a_max": 164}
+
+
+def intensity_transforms(intensity: Dict[str, Any]) -> list:
+    """Intensity steps matching the bundle's own preprocessing."""
+    if intensity.get("type") == "normalize":
+        # wholeBody bundle: z-score on non-zero voxels, then scale to [-1, 1]
+        return [NormalizeIntensity(nonzero=True), ScaleIntensity(minv=-1.0, maxv=1.0)]
+    if intensity.get("type") == "normalize_channelwise":
+        # BraTS bundle: z-score per MRI sequence, on non-zero (brain) voxels
+        return [NormalizeIntensity(nonzero=True, channel_wise=True)]
+    if intensity.get("type") == "scale_normalize":
+        # MRI bundles (prostate_mri_anatomy): scale to [0, 1], then z-score
+        return [ScaleIntensity(minv=0.0, maxv=1.0), NormalizeIntensity()]
+    return [ScaleIntensityRange(a_min=intensity["a_min"], a_max=intensity["a_max"],
+                                b_min=0.0, b_max=1.0, clip=True)]
+
+
+def padding_transforms(intensity: Dict[str, Any]) -> list:
+    """Before resampling: set values below air (-1024 HU) to air.
+    Scanner padding outside the field of view (e.g. GE -3024 HU) otherwise skews the
+    wholeBody normalisation. The windowed models clip anyway, so only 'normalize' needs it."""
+    if intensity.get("type") == "normalize":
+        return [ThresholdIntensity(threshold=-1024, above=True, cval=-1024)]
+    return []
+
+
+def channel_transforms(info: Dict[str, Any]) -> list:
+    """Single-channel models given a multi-channel volume (e.g. MSD prostate T2 + ADC): keep the
+    channel the model was trained on. Single-channel input passes through unchanged."""
+    if "use_channel" not in info:
+        return []
+    c = info["use_channel"]
+
+    def pick(img):
+        if img.shape[0] > 1:
+            log(f"Input has {img.shape[0]} channels - using channel {c}")
+            return img[c:c + 1]
+        return img
+    return [Lambda(pick)]
+
+
+def crop_transforms(info: Dict[str, Any]) -> list:
+    """Axial center crop the bundle expects (fraction cut on each side of x and y)."""
+    m = info.get("center_crop_xy")
+    if not m:
+        return []
+    return [CenterScaleCrop(roi_scale=(1 - 2 * m, 1 - 2 * m, 1.0))]
+
+
+def keep_largest_component(output: torch.Tensor, labels: List[int]) -> torch.Tensor:
+    """Bundle postprocessing: keep the largest connected component per label.
+    output: [1, C, ...] logits; returns a one-hot [1, C, ...] tensor of the cleaned argmax."""
+    num_classes = output.shape[1]
+    lab = torch.argmax(output, dim=1)  # [1, ...]
+    lab = KeepLargestConnectedComponent(applied_labels=labels, is_onehot=False)(lab)
+    onehot = torch.nn.functional.one_hot(lab[0].long(), num_classes)  # [..., C]
+    return onehot.permute(-1, *range(onehot.ndim - 1)).unsqueeze(0).float()
+
+
+def brats_regions_to_onehot(output: torch.Tensor) -> torch.Tensor:
+    """BraTS bundle postprocessing: sigmoid > 0.5 on the 3 overlapping regions (0 tumour core,
+    1 whole tumour, 2 enhancing), then one label per voxel: enhancing -> 3, else core -> 1
+    (necrotic / non-enhancing), else whole tumour -> 2 (edema). Returns one-hot [1, 4, ...]."""
+    r = torch.sigmoid(output[0].float()) > 0.5
+    lab = torch.where(r[2], 3, torch.where(r[0], 1, torch.where(r[1], 2, 0)))
+    onehot = torch.nn.functional.one_hot(lab.long(), 4)
+    return onehot.permute(-1, *range(onehot.ndim - 1)).unsqueeze(0).float()
+
+
+def available_ram_bytes() -> int:
+    """Free RAM from /proc/meminfo (psutil isn't installed in this venv). 0 if unknown."""
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+    except OSError:
+        pass
+    return 0
+
+
+def fits_in_memory(image: torch.Tensor, num_classes: int, device: torch.device) -> bool:
+    """Rough check: can the sliding-window output (output + count buffer, float32) fit
+    on the GPU, or in RAM for the existing CPU fallback?"""
+    voxels = 1
+    for s in image.shape[1:]:
+        voxels *= int(s)
+    needed = 2 * num_classes * voxels * 4
+    ram_free = available_ram_bytes()
+    gpu_free = torch.cuda.mem_get_info()[0] if device.type == "cuda" else 0
+    log(f"High-res output needs ~{needed / 1e9:.1f} GB | GPU free {gpu_free / 1e9:.1f} GB | RAM free {ram_free / 1e9:.1f} GB")
+    return needed < 0.8 * gpu_free or needed < 0.6 * ram_free
+
+
+def preprocess_image(image_path: str, model_name: str = None,
+                     pixdim: tuple = DEFAULT_PIXDIM,
+                     intensity: Optional[Dict[str, Any]] = None) -> torch.Tensor:
     """Preprocess an image for inference using model-specific transforms."""
+    intensity = intensity or DEFAULT_INTENSITY
     is_dir = os.path.isdir(image_path)
     ext = "" if is_dir else Path(image_path).suffix.lower()
     if not is_dir and image_path.endswith('.nii.gz'):
@@ -458,18 +598,77 @@ def preprocess_image(image_path: str, model_name: str = None) -> torch.Tensor:
         # Repeat along depth to create a 3D volume (1, H, W, D)
         image = image.unsqueeze(-1).repeat(1, 1, 1, 96)
     else:
-        # 3D medical image - standard CT preprocessing
+        # 3D medical image (CT or MRI)
+        info = MODEL_REGISTRY.get(model_name, {})
         transforms = Compose([
             LoadImage(image_only=True),
             EnsureChannelFirst(),
+            *channel_transforms(info),
+            *padding_transforms(intensity),
             Orientation(axcodes="RAS"),
-            Spacing(pixdim=(1.5, 1.5, 2.0), mode="bilinear"),
-            ScaleIntensityRange(a_min=-57, a_max=164, b_min=0.0, b_max=1.0, clip=True),
+            *crop_transforms(info),
+            Spacing(pixdim=pixdim, mode="bilinear"),
+            *intensity_transforms(intensity),
             EnsureType(),
         ])
         image = transforms(image_path)
 
     return image
+
+
+def _mask_output_dir() -> Path:
+    """Folder for saved masks. Uses MONAI_MASK_DIR if set, else orchestrator/data/segmentations."""
+    override = os.environ.get("MONAI_MASK_DIR")
+    if override:
+        out = Path(override)
+    else:
+        app_root = os.environ.get("APP_ROOT")
+        base = Path(app_root) / "orchestrator" / "data" if app_root else Path(__file__).parent
+        out = base / "segmentations"
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def save_segmentation_mask(
+    output: torch.Tensor,
+    affine: Optional[np.ndarray],
+    image_path: str,
+    model_name: str,
+) -> Optional[str]:
+    """Save the predicted mask as NIfTI on the model's resampled grid. Returns the path, or None on error."""
+    try:
+        import nibabel as nib
+        from datetime import datetime
+
+        is_binary = output.shape[1] == 1
+        depth = output.shape[-1]
+        label_map = np.zeros(tuple(output.shape[2:]), dtype=np.uint8)
+        chunk_size = 16  # process in chunks to save memory
+        for z in range(0, depth, chunk_size):
+            chunk = output[..., z:z + chunk_size]
+            if is_binary:
+                pred = (chunk.squeeze(1) > 0)
+            else:
+                pred = torch.argmax(chunk, dim=1)
+            label_map[..., z:z + chunk_size] = pred.cpu().numpy().squeeze(0).astype(np.uint8)
+            del chunk, pred
+
+        if affine is None:
+            affine = np.diag([1.5, 1.5, 2.0, 1.0])
+
+        stem = Path(image_path.rstrip("/")).name
+        for suffix in (".nii.gz", ".nii", ".dcm"):
+            if stem.endswith(suffix):
+                stem = stem[: -len(suffix)]
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_path = _mask_output_dir() / f"{stem}_{model_name}_{stamp}_mask.nii.gz"
+
+        nib.save(nib.Nifti1Image(label_map, np.asarray(affine, dtype=np.float64)), str(out_path))
+        log(f"Saved segmentation mask to {out_path}")
+        return str(out_path)
+    except Exception as e:
+        log(f"Failed to save segmentation mask: {e}")
+        return None
 
 
 def postprocess_segmentation(
@@ -827,13 +1026,31 @@ def _run_inference_inner(image_path: str, model_name: str) -> Dict[str, Any]:
             device = torch.device("cpu")
         log(f"Running inference on {device}...")
 
+        # Preprocess with the model's own spacing/intensity (no resize - sliding window handles size)
+        log("Preprocessing image...")
+        pixdim = model_info.get("pixdim", DEFAULT_PIXDIM)
+        intensity = model_info.get("intensity", DEFAULT_INTENSITY)
+        image = preprocess_image(image_path, model_name, pixdim=pixdim, intensity=intensity)
+
+        # Switch to the bundle's low-res model only if the high-res output won't fit in memory
+        weights_file = None
+        resolution = "high"
+        lowres = model_info.get("lowres")
+        if lowres and image.ndim == 4 and not fits_in_memory(image, model_info.get("num_classes", 2), device):
+            log(f"High-res output too large for available memory - using low-res model ({lowres['pixdim']} mm)")
+            pixdim = lowres["pixdim"]
+            weights_file = lowres["weights"]
+            resolution = "low"
+            image = preprocess_image(image_path, model_name, pixdim=pixdim, intensity=intensity)
+
         # Load the model
         log(f"Loading model from {bundle_path}...")
-        model = load_model_from_bundle(bundle_path, model_name, device)
+        model = load_model_from_bundle(bundle_path, model_name, device, weights_file=weights_file)
 
-        # Preprocess the image (no resize - use sliding window instead)
-        log("Preprocessing image...")
-        image = preprocess_image(image_path, model_name)
+        # Keep the affine so the saved mask lines up with the image
+        _affine = getattr(image, "affine", None)
+        if _affine is not None:
+            _affine = np.asarray(_affine.cpu() if hasattr(_affine, "cpu") else _affine)
 
         # Add batch dimension and move to device
         image = image.unsqueeze(0).to(device)
@@ -884,6 +1101,8 @@ def _run_inference_inner(image_path: str, model_name: str) -> Dict[str, Any]:
                     sw_batch_size=sw_batch_size,
                     predictor=mdl,
                     overlap=overlap,
+                    mode=model_info.get("sw_mode", "constant"),
+                    padding_mode=model_info.get("sw_padding_mode", "constant"),
                 )
 
         try:
@@ -892,7 +1111,7 @@ def _run_inference_inner(image_path: str, model_name: str) -> Dict[str, Any]:
             log("CUDA out of memory - retrying on CPU (this will be slower)...")
             torch.cuda.empty_cache()
             # Evict from cache so it reloads on CPU
-            cache_key = f"{model_name}_{device}"
+            cache_key = f"{model_name}_{device}_{weights_file or 'default'}"
             _model_cache.pop(cache_key, None)
             device = torch.device("cpu")
             model = model.cpu()
@@ -908,6 +1127,12 @@ def _run_inference_inner(image_path: str, model_name: str) -> Dict[str, Any]:
             torch.cuda.empty_cache()
             output = output.cpu()
 
+        if model_info.get("output_activation") == "brats_regions":
+            output = brats_regions_to_onehot(output)
+
+        if model_info.get("keep_largest"):
+            output = keep_largest_component(output, model_info["keep_largest"])
+
         # Determine voxel spacing: set for 3D medical images (NIfTI, DICOM), None for 2D inputs
         _is_dir = os.path.isdir(image_path)
         _ext = "" if _is_dir else Path(image_path).suffix.lower()
@@ -922,15 +1147,21 @@ def _run_inference_inner(image_path: str, model_name: str) -> Dict[str, Any]:
                 # 2D image directory: no physical spacing
                 _voxel_spacing = None
             else:
-                # DICOM series directory: resampled to (1.5, 1.5, 2.0) mm
-                _voxel_spacing = (1.5, 1.5, 2.0)
+                # DICOM series directory: resampled to the model's spacing
+                _voxel_spacing = tuple(pixdim)
         else:
-            # NIfTI or single DICOM: resampled to (1.5, 1.5, 2.0) mm
-            _voxel_spacing = (1.5, 1.5, 2.0)
+            # NIfTI or single DICOM: resampled to the model's spacing
+            _voxel_spacing = tuple(pixdim)
 
         # Post-process based on model type
+        mask_path: Optional[str] = None
         if model_info["category"] == "segmentation":
+            # Only save masks for 3D scans
+            if _voxel_spacing is not None:
+                mask_path = save_segmentation_mask(output, _affine, image_path, model_name)
             results = postprocess_segmentation(output, model_info.get("labels", {}), voxel_spacing_mm=_voxel_spacing)
+            if mask_path:
+                results["mask_path"] = mask_path
         else:
             # For detection/classification, return raw predictions
             output_np = output.cpu().numpy()
@@ -947,6 +1178,8 @@ def _run_inference_inner(image_path: str, model_name: str) -> Dict[str, Any]:
             "input_image": image_path,
             "input_shape": list(image.shape),
             "device_used": str(device),
+            "resolution": resolution,
+            "voxel_spacing_mm": list(pixdim),
             "results": results,
             "labels": model_info.get("labels", {})
         }

@@ -48,6 +48,26 @@ def log(msg: str):
     print(msg, file=sys.stderr, flush=True)
 
 
+def _pyramid_levels(slide_uid: str) -> list:
+    """Pyramid levels of a slide, largest first: [{"uid", "width", "height"}, ...].
+
+    Slides differ in their number of levels and in the size of the smallest one,
+    so the levels are read from iPath: the slide's series from Dicoogle /dump,
+    then every level of that series from /wsi/pinfo.
+    """
+    with httpx.Client(timeout=30) as client:
+        r = client.get(f"{IPATH_BASE}/dump", params={"uid": slide_uid})
+        r.raise_for_status()
+        series_uid = r.json().get("results", {}).get("fields", {}).get("SeriesInstanceUID")
+        if not series_uid:
+            raise ValueError(f"slide not found in iPath: {slide_uid}")
+        r = client.get(f"{WSI_BASE}/pinfo", params={"SeriesInstanceUID": series_uid})
+        r.raise_for_status()
+    data = r.json()
+    levels = [data] + data.get("subresolution_images", [])
+    return [{"uid": lv["SOPInstanceUID"], "width": int(lv["width"]), "height": int(lv["height"])} for lv in levels]
+
+
 mcp = FastMCP("ipath")
 
 
@@ -59,22 +79,27 @@ mcp = FastMCP("ipath")
 def fetch_thumbnail(
     slide_uid: Annotated[str, Field(description="DICOM UID of the slide (e.g. 2.25.338...)")],
     output_path: Annotated[str, Field(description="Absolute path where the image will be saved")],
-    width: Annotated[int, Field(description="Thumbnail width in pixels (default 844, max 2700)")] = 844,
-    height: Annotated[int, Field(description="Thumbnail height in pixels (default 588, max 2700)")] = 588,
+    width: Annotated[int, Field(description="Maximum thumbnail width in pixels (default 844)")] = 844,
+    height: Annotated[int, Field(description="Maximum thumbnail height in pixels (default 588)")] = 588,
 ) -> Dict[str, Any]:
     """Download a scaled overview of a whole-slide iPath image to a local file. Returns width/height to use as thumb_img_w/thumb_img_h in scale_roi_to_slide."""
-    slide_uid = normalize_uid(slide_uid)
-    width = min(width, MAX_ROI_DIM)
-    height = min(height, MAX_ROI_DIM)
-    url = f"{IPATH_BASE}/roi?x=0&y=0&width={width}&height={height}&uid={slide_uid}"
-    log(f"fetch_thumbnail: {url}")
+    slide_uid = slide_uid.strip()
     try:
+        levels = _pyramid_levels(slide_uid)
+        # Largest pyramid level within width x height; the smallest level if none fits.
+        fitting = [lv for lv in levels if lv["width"] <= width and lv["height"] <= height]
+        level = fitting[0] if fitting else levels[-1]
+        if level["width"] > MAX_ROI_DIM or level["height"] > MAX_ROI_DIM:
+            return {"success": False, "error": f"smallest pyramid level is larger than {MAX_ROI_DIM}px"}
+        # The whole level, so the image covers the whole slide.
+        url = f"{IPATH_BASE}/roi?x=0&y=0&width={level['width']}&height={level['height']}&uid={level['uid']}"
+        log(f"fetch_thumbnail: {url}")
         with httpx.Client(timeout=30) as client:
             r = client.get(url)
             r.raise_for_status()
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         Path(output_path).write_bytes(r.content)
-        return {"success": True, "path": output_path, "width": width, "height": height, "image_for_llm": True}
+        return {"success": True, "path": output_path, "width": level["width"], "height": level["height"], "image_for_llm": True}
     except Exception as e:
         return {"success": False, "error": str(e)}
 

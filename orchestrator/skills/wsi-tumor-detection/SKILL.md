@@ -42,6 +42,7 @@ The agent acts as the vision model — there is no AI detection tool. Visual ins
 7. **Generate a pathology report**
    - Read the pathology report template `clinical-reports/assets/pathology_report_template.md` (inside the skills directory) and use its structure
    - Fill the report with the results obtained in the previous steps
+   - Fill a field only with a value from the results of the previous steps. Write "Not assessed: requires review by a pathologist" in every field without such a value, including any description of the tissue or the cells and the diagnosis; do not infer them from the slide image.
    - Do not fill any signature field (pathologist, certification, license, electronic signature date, examined by). Replace the whole Signature section with: "Not signed: AI-generated preliminary report, not reviewed by a pathologist"
    - Write the report in Markdown and save it as a `.md` file with `utils.write_file(path=..., content=...)`
 

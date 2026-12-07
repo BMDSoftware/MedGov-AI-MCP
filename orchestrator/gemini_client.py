@@ -66,7 +66,20 @@ class GeminiClient:
 
     def _initialize_gemini(self):
         """Initialize Gemini using new google.genai Client"""
-        self.genai_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        # Retry transient server errors (e.g. 503 high demand) inside the SDK, so the
+        # agent loop never sees them. A failed send_message does not change the chat
+        # history, so repeating it is safe. 429 is left out: quota errors still stop the run.
+        self.genai_client = genai.Client(
+            api_key=os.getenv("GEMINI_API_KEY"),
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(
+                    attempts=6,
+                    initial_delay=2.0,
+                    max_delay=20.0,
+                    http_status_codes=[500, 502, 503, 504],
+                )
+            ),
+        )
         self.update_tools(self.available_tools)
 
     def start_chat(self, history: List = None):

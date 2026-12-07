@@ -7,7 +7,7 @@ description: Use this skill when the user wants to find tumors or suspicious reg
 
 **Goal:** Given a slide UID, locate the most suspicious region visually and retrieve a high-resolution view of it for cell-level analysis.
 
-The agent acts as the vision model — there is no AI detection tool. Visual inspection happens after thumbnail and ROI images are fetched. This workflow applies to any whole-slide pathology image regardless of tissue type or organ.
+Visual inspection happens after thumbnail and ROI images are fetched. This workflow applies to any whole-slide pathology image regardless of tissue type or organ.
 
 ## Tools and Sequence
 

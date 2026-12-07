@@ -185,7 +185,7 @@ class ExecutionMixin:
                 # If agent responded with text but no tool call (and not caught above)
                 if has_text and not has_function_call and text_content:
                     text_response = text_content.strip()
-                    if len(text_response) > 20:
+                    if len(text_response) > 0:
                         last_failed = execution_history and not execution_history[-1].get('success')
                         if last_failed:
                             print("Agent explaining tool error to user")
@@ -200,7 +200,7 @@ class ExecutionMixin:
                             "success": not last_failed,
                         }
                     else:
-                        print("Agent response too short, continuing...")
+                        print("Agent response is empty, continuing...")
                         execution_history.append({
                             "tool": "none",
                             "success": False,

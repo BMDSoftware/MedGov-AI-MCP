@@ -1,6 +1,7 @@
 import { apiFetch, authEventSourceUrl } from '../apiFetch';
 import { useEffect, useState } from 'react';
 import './Report.css';
+import DraftBanner from './DraftBanner';
 
 import { API_URL } from '../config.js';
 
@@ -180,8 +181,9 @@ function RenderedReport({ result }) {
 
   return (
     <div className="rendered-report">
+      <DraftBanner />
       <div className="report-print-header">
-        <h1 className="report-title">RADIOLOGY REPORT</h1>
+        <h1 className="report-title">RADIOLOGY REPORT (DRAFT)</h1>
         <p className="report-generated">Generated: {new Date(generated_at).toLocaleString()}</p>
       </div>
 

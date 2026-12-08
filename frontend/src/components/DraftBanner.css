@@ -1,0 +1,30 @@
+/* Amber warning strip; translucent background so it reads in light and dark themes */
+.draft-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  border-left: 4px solid #f59e0b;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  font-family: inherit;
+}
+
+.draft-banner-label {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #f59e0b;
+  color: #1f1300;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.draft-banner-text {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-primary, #fafafa);
+}

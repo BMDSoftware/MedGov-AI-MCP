@@ -3,6 +3,7 @@ import { getToken } from '../auth';
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import './Results.css';
+import DraftBanner from './DraftBanner';
 
 import { API_URL } from '../config.js';
 
@@ -342,6 +343,7 @@ function TaskResult({ task }) {
 
     return (
       <div className="task-result-report">
+        <DraftBanner />
         {radlex.template_title && (
           <div className="report-template-header">
             <span className="report-template-title">{radlex.template_title}</span>
@@ -438,6 +440,7 @@ function MarkdownReportResult({ result }) {
 
   return (
     <div className="task-result-report">
+      <DraftBanner />
       <div className="report-template-header">
         <span className="report-template-title">{filename}</span>
         <button className="report-preview-toggle" onClick={handleDownload}>Download</button>

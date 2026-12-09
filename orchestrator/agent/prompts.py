@@ -59,7 +59,7 @@ TOOL USAGE RULES:
 
 
 FIRST_ITERATION_PROMPT_TEMPLATE = """GOAL: {goal}
-TODAY: {today}{data_context}{image_context}{session_block}
+{time_context}{data_context}{image_context}{session_block}
 
 Analyze the goal and decide your next action."""
 

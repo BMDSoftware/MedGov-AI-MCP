@@ -297,7 +297,8 @@ async def lifespan(app: FastAPI):
     # Startup
     db.init_db()
     task_runner.init()
-    asyncio.create_task(_poll_mcp_tools(120))
+    if os.getenv("MCP_SERVER_AUTO_REFRESH_TOOLS", "true").lower() == "true":
+        asyncio.create_task(_poll_mcp_tools(120))
 
     # Start watcher service and resume all enabled watched directories
     watcher_service.set_execute_callback(_watcher_execute)

@@ -4,6 +4,7 @@ import json
 from typing import Dict, List, Optional, Any
 from pathlib import Path
 from datetime import date
+from functools import cache
 
 import database as db
 
@@ -17,6 +18,11 @@ from .builtin_tools import (
     save_markdown_report,
     save_fhir_record,
 )
+
+
+@cache
+def get_prompt_include_context_today() -> bool:
+    return os.getenv("PROMPT_INCLUDE_CONTEXT_TODAY", "true").lower() == "true"
 
 
 class ExecutionMixin:
@@ -242,6 +248,10 @@ class ExecutionMixin:
 
         Returns (prompt_str, images_for_llm_or_None).
         """
+        time_context = ""
+        if get_prompt_include_context_today():
+            time_context = f"TODAY: {date.today().isoformat()}"
+
         data_context = ""
         if data:
             data_context = f"\n\nDATA AVAILABLE:\n{json.dumps(data, indent=2)}"
@@ -305,7 +315,7 @@ class ExecutionMixin:
         if not execution_history:
             prompt = FIRST_ITERATION_PROMPT_TEMPLATE.format(
                 goal=goal,
-                today=date.today().isoformat(),
+                time_context=time_context,
                 data_context=data_context,
                 image_context=image_context,
                 session_block=session_block,

@@ -24,6 +24,9 @@ class GeminiClient:
         self.mode_extension = ""  # Appended to system prompt in normal mode
         self.skills = skills  # Reference to skills manager for dynamic prompt generation
         self._llm_mode = llm_mode
+        
+        seed = os.getenv("GEMINI_SEED")
+        self.seed: int | None = int(seed) if seed is not None else None
 
         self._initialize_gemini()
         self.start_chat() # Initialize the chat session immediately
@@ -42,6 +45,7 @@ class GeminiClient:
         self.agent_config = types.GenerateContentConfig(
             tools=[types.Tool(function_declarations=self.gemini_tools_list)],
             system_instruction=self._get_system_prompt(),
+            seed=self.seed,
             temperature=0.0
         )
         # Restart chat session with new config

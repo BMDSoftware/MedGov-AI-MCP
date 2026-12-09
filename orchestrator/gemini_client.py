@@ -226,7 +226,7 @@ class GeminiClient:
     
     @contextmanager
     def _minimum_request_interval_enforced(self) -> Generator[None, None, None]:
-        wait_time = min(0, self._last_request_moment + self.minimum_request_interval_seconds - time.monotonic())
+        wait_time = max(0, self._last_request_moment + self.minimum_request_interval_seconds - time.monotonic())
         if wait_time > 0:
             time.sleep(wait_time)
         try:

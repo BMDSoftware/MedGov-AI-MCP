@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import os
+import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Dict, List, Any
 from google import genai
 from google.genai import types
@@ -24,6 +27,9 @@ class GeminiClient:
         self.mode_extension = ""  # Appended to system prompt in normal mode
         self.skills = skills  # Reference to skills manager for dynamic prompt generation
         self._llm_mode = llm_mode
+        
+        self.minimum_request_interval_seconds: int = int(os.getenv("GEMINI_MINIMUM_REQUEST_INTERVAL_SECONDS", "0"))
+        self._last_request_moment = time.monotonic()
         
         seed = os.getenv("GEMINI_SEED")
         self.seed: int | None = int(seed) if seed is not None else None
@@ -218,6 +224,16 @@ class GeminiClient:
             return AUTONOMOUS_PROMPT.format(available_skills=self.skills)
         return BASE_SYSTEM_PROMPT.format(available_skills=self.skills)
     
+    @contextmanager
+    def _minimum_request_interval_enforced(self) -> Generator[None, None, None]:
+        wait_time = min(0, self._last_request_moment + self.minimum_request_interval_seconds - time.monotonic())
+        if wait_time > 0:
+            time.sleep(wait_time)
+        try:
+            yield
+        finally:
+            self._last_request_moment = time.monotonic()
+
     def generate_content(self, prompt: str, fileList: Any = None) -> Any:
         """Send a message to the stateful chat session with optional image handling."""
         if isinstance(prompt, list):
@@ -254,15 +270,17 @@ class GeminiClient:
         # This automatically appends user input and model output to history.
         # Stateless: direct API call (no history); Stateful: chat session (history preserved)
         if self.is_stateless_mode:
-            return self.genai_client.models.generate_content(
-                model=self.model_id,
-                contents=content_parts,
-                config=self.agent_config,
+            with self._minimum_request_interval_enforced():
+                return self.genai_client.models.generate_content(
+                    model=self.model_id,
+                    contents=content_parts,
+                    config=self.agent_config,
+                )
+        with self._minimum_request_interval_enforced():
+            return self.chat_session.send_message(
+                message=content_parts,
+                config=self.agent_config
             )
-        return self.chat_session.send_message(
-            message=content_parts,
-            config=self.agent_config
-        )
 
     def send_function_response(self, function_name: str, response_data: Any, images: list = None) -> Any:
         """Send a single function/tool result back to Gemini (stateful chat only)."""
@@ -276,10 +294,11 @@ class GeminiClient:
         if images:
             print(f"Attaching {len(images)} image(s) to function response message for {function_name}")
             parts.extend(images)
-        return self.chat_session.send_message(
-            message=parts,
-            config=self.agent_config
-        )
+        with self._minimum_request_interval_enforced():
+            return self.chat_session.send_message(
+                message=parts,
+                config=self.agent_config
+            )
 
     def send_multiple_function_responses(self, results: list, images: list = None) -> Any:
         """Send multiple function/tool results back to Gemini (stateful chat only)."""
@@ -296,7 +315,8 @@ class GeminiClient:
         if images:
             print(f"Attaching {len(images)} image(s) to function response message")
             parts.extend(images)
-        return self.chat_session.send_message(
-            message=parts,
-            config=self.agent_config
-        )
+        with self._minimum_request_interval_enforced():
+            return self.chat_session.send_message(
+                message=parts,
+                config=self.agent_config
+            )

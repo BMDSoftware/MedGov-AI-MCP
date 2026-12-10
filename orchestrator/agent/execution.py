@@ -24,6 +24,18 @@ from .builtin_tools import (
 def get_prompt_include_context_today() -> bool:
     return os.getenv("PROMPT_INCLUDE_CONTEXT_TODAY", "true").lower() == "true"
 
+@cache
+def get_timeout_llm_client_generate_content() -> int:
+    return int(os.getenv("TIMEOUT_LLM_CLIENT_GENERATE_CONTENT", "120"))
+
+@cache
+def get_timeout_llm_client_send_multiple_function_responses() -> int:
+    return int(os.getenv("TIMEOUT_LLM_CLIENT_SEND_MULTIPLE_FUNCTION_RESPONSES", "120"))
+
+@cache
+def get_timeout_llm_client_send_function_response() -> int:
+    return int(os.getenv("TIMEOUT_LLM_CLIENT_SEND_FUNCTION_RESPONSE", "120"))
+
 
 class ExecutionMixin:
     """Core agentic execution loop — execute_task and its sub-methods."""
@@ -147,7 +159,7 @@ class ExecutionMixin:
                             loop.run_in_executor(
                                 None, self.llm_client.generate_content, content_parts, images_for_llm
                             ),
-                            timeout=120,
+                            timeout=get_timeout_llm_client_generate_content(),
                         )
                     except asyncio.TimeoutError:
                         self.logger.error("LLM call timed out after 120s")
@@ -714,7 +726,7 @@ class ExecutionMixin:
                 loop.run_in_executor(
                     None, lambda: self.llm_client.send_multiple_function_responses(turn_results, images=images)
                 ),
-                timeout=120,
+                timeout=get_timeout_llm_client_send_multiple_function_responses(),
             )
         else:
             single_name, single_data = turn_results[0]
@@ -723,7 +735,7 @@ class ExecutionMixin:
                 loop.run_in_executor(
                     None, lambda: self.llm_client.send_function_response(single_name, single_data, images=images)
                 ),
-                timeout=120,
+                timeout=get_timeout_llm_client_send_function_response(),
             )
             self.logger.info("Captured response from function_response(s) - will use on next iteration")
             return response

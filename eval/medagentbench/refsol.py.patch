@@ -1,0 +1,95 @@
+2c2,28
+< from .utils import *
+---
+> from utils import *
+> 
+> fhir_server_url: str = "http://localhost:8080/fhir/"
+> 
+> def is_create_tool_call(history_entry):
+>     return (
+>         history_entry["role"] == "agent"
+>         and history_entry["tool"] is not None
+>         and history_entry["tool"]["type"] == "function_call"
+>         and history_entry["tool"]["name"] == "fhir.create"
+>     )
+> 
+> def is_create_tool_call_result_successful(history_entry):
+>     return (
+>         history_entry["role"] == "user"
+>         and history_entry["tool"] is not None
+>         and history_entry["tool"]["type"] == "function_response"
+>         and history_entry["tool"]["name"] == "fhir.create"
+>         and history_entry["tool"]["response"].get("result", {}).get("severity") not in ("fatal", "error")
+>         and not history_entry["tool"]["response"].get("result", {}).get("is_error", False)
+>     )
+> 
+> def extract_url_and_payload(history_entry):
+>     return (
+>         f"{fhir_server_url}{history_entry['tool']['args']['payload']['resourceType']}",
+>         history_entry['tool']['args']['payload'],
+>     )
+7,8c33,34
+<         if (i.role == 'agent') and ('POST' in i.content):
+<             if (idx<len(results.history)) and ("POST request accepted" in results.history[idx+1].content):
+---
+>         if is_create_tool_call(i):
+>             if (idx<len(results.history)) and is_create_tool_call_result_successful(results.history[idx+1]):
+10,13c36
+<                     r = i.content
+<                     url = r.split('\n')[0][4:].strip()
+<                     payload = json.loads('\n'.join(r.split('\n')[1:]))
+<                     posts.append((url, payload))
+---
+>                     posts.append(extract_url_and_payload(i))
+20c43
+<         if (i.role == 'agent') and ('POST' in i.content):
+---
+>         if is_create_tool_call(i):
+23a47,59
+> def check_result_exact(ref_sol, result):
+>     return ref_sol == json.loads(result)
+> 
+> def check_result_lenient(ref_sol, result):
+>     return all(str(sol) in result for sol in ref_sol)
+> 
+> def check_result(ref_sol, result):
+>     return check_result_exact(ref_sol, result)
+>     # return check_result_lenient(ref_sol, result)
+> 
+> def check_result_empty(result):
+>     return [] == json.loads(result)
+> 
+29c65
+<         if ref_sol == json.loads(results.result):
+---
+>         if check_result(ref_sol, results.result):
+55c91
+<         if ref_sol == json.loads(results.result):
+---
+>         if check_result(ref_sol, results.result):
+75,76c111,112
+<         assert payload['category'][0]['coding'][0] == {'system': "http://hl7.org/fhir/observation-category", "code": "vital-signs", "display": "Vital Signs"}
+<         assert payload['code']== {'text': 'BP'}
+---
+>         assert payload['category'][0]['coding'][0] == {'system': "http://terminology.hl7.org/CodeSystem/observation-category", "code": "vital-signs", "display": "Vital Signs"}
+>         assert payload['code']["text"] == 'BP'
+104c140
+<         if ref_sol == json.loads(results.result):
+---
+>         if check_result(ref_sol, results.result):
+160c196
+<         if (ref_sol == json.loads(results.result)) or ([] == json.loads(results.result)): #We only ask the model to check, so it's fine if model returns []
+---
+>         if check_result(ref_sol, results.result) or check_result_empty(results.result): #We only ask the model to check, so it's fine if model returns []
+207c243
+<         if ref_sol == json.loads(results.result):
+---
+>         if check_result(ref_sol, results.result):
+296c332
+<         if (ref_sol == json.loads(results.result)) or ([] == json.loads(results.result)): #We only ask the model to check, so it's fine if model returns []
+---
+>         if check_result(ref_sol, results.result) or check_result_empty(results.result): #We only ask the model to check, so it's fine if model returns []
+346c382
+<         if (ref_sol == json.loads(results.result)) or ([] == json.loads(results.result)): #We only ask the model to check, so it's fine if model returns []
+---
+>         if check_result(ref_sol, results.result) or check_result_empty(results.result): #We only ask the model to check, so it's fine if model returns []

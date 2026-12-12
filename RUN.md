@@ -27,6 +27,18 @@ Edit `orchestrator/.env` and fill in:
 | `APP_ROOT` | Absolute path to the repo root, e.g. `/home/user/AgenticHealthMCP` |
 | `WORKSPACES_ROOT` | Absolute path to the workspaces directory for local dev, e.g. `/home/user/AgenticHealthMCP/orchestrator/workspaces` (Docker defaults to `/app/workspaces`) |
 
+You may optionally modify the following variables:
+
+| Variable | Description | Default |
+|---|---|
+| `GEMINI_MINIMUM_REQUEST_INTERVAL_SECONDS` | The minimum amount of time to wait between Gemini requests. Can help avoid rate limiting | `0` |
+| `GEMINI_SEED` | The seed to use for Gemini requests | `None` |
+| `PROMPT_INCLUDE_CONTEXT_TODAY` | Whether to include today's date as context | `true` |
+| `MCP_SERVER_AUTO_REFRESH_TOOLS` | Whether to automatically refresh MCP server tools | `true` |
+| `TIMEOUT_LLM_CLIENT_GENERATE_CONTENT` | The timeout for content generation requests to LLM providers | `120` |
+| `TIMEOUT_LLM_CLIENT_SEND_MULTIPLE_FUNCTION_RESPONSES` | The timeout for sending multiple tool call responses to LLM providers | `120` |
+| `TIMEOUT_LLM_CLIENT_SEND_FUNCTION_RESPONSE` | The timeout for sending tool call responses to LLM providers | `120` |
+
 ---
 
 ## 2. Run with Docker Compose

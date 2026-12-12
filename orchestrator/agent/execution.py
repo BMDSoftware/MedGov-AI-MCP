@@ -4,6 +4,7 @@ import json
 from typing import Dict, List, Optional, Any
 from pathlib import Path
 from datetime import date
+from functools import cache
 
 import database as db
 
@@ -17,6 +18,23 @@ from .builtin_tools import (
     save_markdown_report,
     save_fhir_record,
 )
+
+
+@cache
+def get_prompt_include_context_today() -> bool:
+    return os.getenv("PROMPT_INCLUDE_CONTEXT_TODAY", "true").lower() == "true"
+
+@cache
+def get_timeout_llm_client_generate_content() -> int:
+    return int(os.getenv("TIMEOUT_LLM_CLIENT_GENERATE_CONTENT", "120"))
+
+@cache
+def get_timeout_llm_client_send_multiple_function_responses() -> int:
+    return int(os.getenv("TIMEOUT_LLM_CLIENT_SEND_MULTIPLE_FUNCTION_RESPONSES", "120"))
+
+@cache
+def get_timeout_llm_client_send_function_response() -> int:
+    return int(os.getenv("TIMEOUT_LLM_CLIENT_SEND_FUNCTION_RESPONSE", "120"))
 
 
 class ExecutionMixin:
@@ -141,7 +159,7 @@ class ExecutionMixin:
                             loop.run_in_executor(
                                 None, self.llm_client.generate_content, content_parts, images_for_llm
                             ),
-                            timeout=120,
+                            timeout=get_timeout_llm_client_generate_content(),
                         )
                     except asyncio.TimeoutError:
                         self.logger.error("LLM call timed out after 120s")
@@ -242,6 +260,10 @@ class ExecutionMixin:
 
         Returns (prompt_str, images_for_llm_or_None).
         """
+        time_context = ""
+        if get_prompt_include_context_today():
+            time_context = f"TODAY: {date.today().isoformat()}"
+
         data_context = ""
         if data:
             data_context = f"\n\nDATA AVAILABLE:\n{json.dumps(data, indent=2)}"
@@ -305,7 +327,7 @@ class ExecutionMixin:
         if not execution_history:
             prompt = FIRST_ITERATION_PROMPT_TEMPLATE.format(
                 goal=goal,
-                today=date.today().isoformat(),
+                time_context=time_context,
                 data_context=data_context,
                 image_context=image_context,
                 session_block=session_block,
@@ -714,7 +736,7 @@ class ExecutionMixin:
                 loop.run_in_executor(
                     None, lambda: self.llm_client.send_multiple_function_responses(turn_results, images=images)
                 ),
-                timeout=120,
+                timeout=get_timeout_llm_client_send_multiple_function_responses(),
             )
         else:
             single_name, single_data = turn_results[0]
@@ -723,7 +745,7 @@ class ExecutionMixin:
                 loop.run_in_executor(
                     None, lambda: self.llm_client.send_function_response(single_name, single_data, images=images)
                 ),
-                timeout=120,
+                timeout=get_timeout_llm_client_send_function_response(),
             )
             self.logger.info("Captured response from function_response(s) - will use on next iteration")
             return response

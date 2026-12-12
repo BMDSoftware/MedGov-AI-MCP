@@ -605,6 +605,16 @@ class ExecutionMixin:
                     "execution_history": execution_history,
                 }
 
+            # Workspace runs: save the mask outside the watched incoming/ folder, or it triggers a
+            # second run, and as PNG, because JPEG corrupts the integer cell labels.
+            if tool_name == "cellpose.segment_cells_2d" and self.is_agent_autonomous:
+                workspace, in_incoming, rel_image = arguments.get("image_path", "").partition("/incoming/")
+                if in_incoming:
+                    mask_path = Path(workspace, "masks", rel_image)
+                    mask_path = mask_path.with_name(f"{mask_path.stem}_masks.png")
+                    mask_path.parent.mkdir(parents=True, exist_ok=True)
+                    arguments["output_path"] = str(mask_path)
+
             # Execute the MCP tool
             print(f"Executing: {tool_name}")
             self.logger.info("\nTOOL CALL REQUESTED:")

@@ -73,7 +73,7 @@ curl -O https://raw.githubusercontent.com/stanfordmlgroup/MedAgentBench/99260117
 curl -O https://raw.githubusercontent.com/stanfordmlgroup/MedAgentBench/99260117137b09f04837a8c18d18a1107efa55ae/data/medagentbench/test_data_v2.json
 ```
 
-1. Execute the `main.py` script for a task set. `AUTH_TOKEN` should be the auth token of the user to be considered on the MedGov-AI API requests
+8. Execute the `main.py` script for a task set. `AUTH_TOKEN` should be the auth token of the user to be considered on the MedGov-AI API requests
 
 ```sh
 python3 main.py \

@@ -100,7 +100,7 @@ All tool calls and analysis should be in the context of this patient. If any too
 {available_skills}
 SKILLS USE RULES:
 1. **DISCOVERY:** Skills are listed above. Each entry shows the skill name and its directory path in backticks.
-2. **READ SKILL:** When a task matches a skill, read its instructions first using `utils.read_file` with the path `<skill_dir>/SKILL.md`.
+2. **READ SKILL (mandatory):** Before calling any other tool, compare the user's request with the skill descriptions above. If one matches, read its instructions first using `utils.read_file` with the path `<skill_dir>/SKILL.md`.
 3. **FOLLOW REFERENCES:** If a SKILL.md points to other files (references, templates, scripts) or to another skill, read the ones needed for the current task with `utils.read_file` before acting.
 
 
@@ -142,7 +142,7 @@ All tool calls and analysis should be in the context of this patient. If any too
 {available_skills}
 SKILLS USE RULES:
 1. **DISCOVERY:** Skills are listed above. Each entry shows the skill name and its directory path in backticks. If a user asks "What can you do?", explain these skills based on their descriptions — do NOT call a tool just to list them.
-2. **READ SKILL:** When a task matches a skill, read its instructions first using `utils.read_file` with the path `<skill_dir>/SKILL.md`.
+2. **READ SKILL (mandatory):** Before calling any other tool, compare the user's request with the skill descriptions above. If one matches, read its instructions first using `utils.read_file` with the path `<skill_dir>/SKILL.md`.
 3. **FOLLOW REFERENCES:** If a SKILL.md points to other files (references, templates, scripts) or to another skill, read the ones needed for the current task with `utils.read_file` before acting.
 
 

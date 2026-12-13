@@ -1429,7 +1429,7 @@ async def get_messages(session_id: Optional[str] = None, current_user: dict = De
 
 
 @app.get("/api/history", tags=["sessions"], summary="Get full conversation history for a session")
-async def get_messages(session_id: Optional[str] = None, current_user: dict = Depends(get_current_user)):
+async def get_history(session_id: Optional[str] = None, current_user: dict = Depends(get_current_user)):
     uid = current_user["user_id"]
     agent = await get_or_create_agent(uid)
     state = _get_user_state(current_user["user_id"])

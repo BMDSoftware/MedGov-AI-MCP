@@ -1428,6 +1428,18 @@ async def get_messages(session_id: Optional[str] = None, current_user: dict = De
     return {"session_id": sid, "messages": messages}
 
 
+@app.get("/api/history", tags=["sessions"], summary="Get full conversation history for a session")
+async def get_messages(session_id: Optional[str] = None, current_user: dict = Depends(get_current_user)):
+    uid = current_user["user_id"]
+    agent = await get_or_create_agent(uid)
+    state = _get_user_state(current_user["user_id"])
+    sid = session_id or state.current_session_id
+    if sid and agent.llm_client:
+        history = agent.llm_client.serialize_history()
+    else:
+        history = []
+    return {"session_id": sid, "history": history}
+
 
 # --- Test Endpoints: Direct MONAI Tool Calls ---
 # These bypass the LLM agent entirely and call MCP tools directly via tool_registry.

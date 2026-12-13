@@ -134,7 +134,7 @@ python3 main.py \
 The evaluation script has the following modifications:
 
 | Logic | Before | After | Reason |
-| - | - | - |
+| - | - | - | - |
 | Is a model message a resource creation request | `POST` is present in the message | Message is a call for the `fhir.create` tool | Different tool schemas |
 | Is a resource creation request successful | The response contains `POST request accepted` | The response is an `fhir.create` tool call response without errors in the payload | Different tool schemas |
 | In task 1, is the coding correct | `system` must be `http://hl7.org/fhir/observation-category` | `system` must be `http://terminology.hl7.org/CodeSystem/observation-category` | Link was outdated (404) |

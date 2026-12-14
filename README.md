@@ -144,6 +144,10 @@ For GPU Docker setup, manual installation, and all configuration options see [RU
 
 ---
 
+## Research
+
+The article [An MCP-Based Agentic Framework for Clinical AI Integration and Medical Assistance](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7661539) has evaluated this project up to the commit [d989b4f519789e8f4af6d029eab11a63fdc97dfe](https://github.com/BMDSoftware/MedGov-AI-MCP/tree/d989b4f519789e8f4af6d029eab11a63fdc97dfe).
+
 ## Acknowledgements
 
 This work has received support from the "Health from Portugal - Agenda Mobilizadora para a Inovação Empresarial" project, funded by Plano de Recuperação e Resiliência português under grant agreement No C644937233-00000047.
